@@ -261,6 +261,7 @@ struct fastrpc_soc_data {
 	u32 sid_pos;
 	u32 dma_addr_bits_cdsp;
 	u32 dma_addr_bits_default;
+	u64 dma_limit_cdsp;
 };
 
 struct fastrpc_channel_ctx {
@@ -2278,6 +2279,9 @@ static int fastrpc_cb_probe(struct platform_device *pdev)
 		return rc;
 	}
 
+	if (cctx->domain_id == CDSP_DOMAIN_ID && cctx->soc_data->dma_limit_cdsp)
+		dev->bus_dma_limit = cctx->soc_data->dma_limit_cdsp;
+
 	return 0;
 }
 
@@ -2365,6 +2369,14 @@ static const struct fastrpc_soc_data kaanapali_soc_data = {
 	.dma_addr_bits_default = 32,
 };
 
+static const struct fastrpc_soc_data sc8280xp_soc_data = {
+	.sid_pos = 32,
+	.dma_addr_bits_cdsp = 32,
+	.dma_addr_bits_default = 32,
+	/* SC8280XP CDSP QuRT rejects 32-bit IOVAs >= 0xf0000000 (AEE_EQURTMEMMAPCREATE) */
+	.dma_limit_cdsp = 0xefffffff,
+};
+
 static const struct fastrpc_soc_data default_soc_data = {
 	.sid_pos = 32,
 	.dma_addr_bits_cdsp = 32,
@@ -2382,6 +2394,8 @@ static int fastrpc_rpmsg_probe(struct rpmsg_device *rpdev)
 	const struct fastrpc_soc_data *soc_data;
 
 	soc_data = device_get_match_data(rdev);
+	if (soc_data == &default_soc_data && of_machine_is_compatible("qcom,sc8280xp"))
+		soc_data = &sc8280xp_soc_data;
 
 	err = of_property_read_string(rdev->of_node, "label", &domain);
 	if (err) {
@@ -2578,6 +2592,7 @@ static int fastrpc_rpmsg_callback(struct rpmsg_device *rpdev, void *data,
 
 static const struct of_device_id fastrpc_rpmsg_of_match[] = {
 	{ .compatible = "qcom,kaanapali-fastrpc", .data = &kaanapali_soc_data },
+	{ .compatible = "qcom,sc8280xp-fastrpc", .data = &sc8280xp_soc_data },
 	{ .compatible = "qcom,fastrpc", .data = &default_soc_data },
 	{ },
 };
