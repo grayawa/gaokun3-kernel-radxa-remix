@@ -105,6 +105,17 @@
 		};
 */	};
 
+	fingerprint {
+		compatible = "focaltech,fte7001-qsee";
+
+		firmware-name = "qcom/sc8280xp/HUAWEI/gaokun3/fingerpr.mbn";
+
+		interrupts-extended = <&tlmm 185 IRQ_TYPE_EDGE_RISING>;
+
+		pinctrl-0 = <&fp_irq_default>;
+		pinctrl-names = "default";
+	};
+
 	vreg_avdd_5p5: regulator-avdd-5p5 {
 		compatible = "regulator-fixed";
 
@@ -1909,6 +1920,14 @@
 			drive-strength = <2>;
 			bias-pull-down;
 		};
+	};
+
+	fp_irq_default: fp-irq-default-state {
+		pins = "gpio185";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		input-enable;
 	};
 
 	i2c4_default: i2c4-default-state {
