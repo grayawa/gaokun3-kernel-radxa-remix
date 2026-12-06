@@ -1693,7 +1693,7 @@
 };
 
 &usb_0_hsphy {
-	vdda-pll-supply = <&vreg_l6d>;
+	vdda-pll-supply = <&vreg_l9d>;
 	vdda18-supply = <&vreg_l1c>;
 	vdda33-supply = <&vreg_l7d>;
 
@@ -1701,8 +1701,8 @@
 };
 
 &usb_0_qmpphy {
-	vdda-phy-supply = <&vreg_l4d>;
-	vdda-pll-supply = <&vreg_l9d>;
+	vdda-phy-supply = <&vreg_l9d>;
+	vdda-pll-supply = <&vreg_l4d>;
 
 	mode-switch;
 	orientation-switch;
@@ -1731,7 +1731,7 @@
 };
 
 &usb_1_hsphy {
-	vdda-pll-supply = <&vreg_l6b>;
+	vdda-pll-supply = <&vreg_l4b>;
 	vdda18-supply = <&vreg_l1c>;
 	vdda33-supply = <&vreg_l13c>;
 
@@ -1739,8 +1739,8 @@
 };
 
 &usb_1_qmpphy {
-	vdda-phy-supply = <&vreg_l3b>;
-	vdda-pll-supply = <&vreg_l4b>;
+	vdda-phy-supply = <&vreg_l4b>;
+	vdda-pll-supply = <&vreg_l3b>;
 
 	mode-switch;
 	orientation-switch;
@@ -1761,7 +1761,7 @@
 };
 
 &usb_2_hsphy0 {
-	vdda-pll-supply = <&vreg_l6d>;
+	vdda-pll-supply = <&vreg_l1b>;
 	vdda18-supply = <&vreg_l1c>;
 	vdda33-supply = <&vreg_l7d>;
 
@@ -1769,7 +1769,7 @@
 };
 
 &usb_2_hsphy1 {
-	vdda-pll-supply = <&vreg_l6d>;
+	vdda-pll-supply = <&vreg_l8d>;
 	vdda18-supply = <&vreg_l1c>;
 	vdda33-supply = <&vreg_l7d>;
 
@@ -1793,15 +1793,15 @@
 };
 
 &usb_2_qmpphy0 {
-	vdda-phy-supply = <&vreg_l4d>;
-	vdda-pll-supply = <&vreg_l1b>;
+	vdda-phy-supply = <&vreg_l1b>;
+	vdda-pll-supply = <&vreg_l4d>;
 
 	status = "okay";
 };
 
 &usb_2_qmpphy1 {
-	vdda-phy-supply = <&vreg_l4d>;
-	vdda-pll-supply = <&vreg_l8d>;
+	vdda-phy-supply = <&vreg_l8d>;
+	vdda-pll-supply = <&vreg_l4d>;
 
 	status = "okay";
 };
