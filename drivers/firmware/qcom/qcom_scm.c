@@ -19,6 +19,7 @@
 #include <linux/interconnect.h>
 #include <linux/interrupt.h>
 #include <linux/kstrtox.h>
+#include <linux/mm.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/of_address.h>
@@ -113,6 +114,8 @@ enum qcom_scm_qseecom_tz_svc {
 
 enum qcom_scm_qseecom_tz_cmd_app {
 	QSEECOM_TZ_CMD_APP_SEND			= 1,
+	QSEECOM_TZ_CMD_APP_START		= 1,
+	QSEECOM_TZ_CMD_APP_SHUTDOWN		= 2,
 	QSEECOM_TZ_CMD_APP_LOOKUP		= 3,
 };
 
@@ -2231,6 +2234,122 @@ int qcom_scm_qseecom_app_get_id(const char *app_name, u32 *app_id)
 EXPORT_SYMBOL_GPL(qcom_scm_qseecom_app_get_id);
 
 /**
+ * qcom_scm_qseecom_app_start() - Load and start a unified QSEE TA ELF image.
+ * @img_data: Pointer to the signed ELF (.mbn) image in kernel memory.
+ * @img_size: Size of the image in bytes.
+ * @app_id:   Output pointer receiving the assigned QSEE application ID.
+ *
+ * Allocates a temporary TrustZone-accessible (SHM Bridge) buffer, copies the
+ * signed TA image into it, invokes QSEE's TZ_OS_APP_START_ID SMC, and frees
+ * the temporary buffer once TZ has loaded the application.
+ *
+ * Return: Zero on success, negative errno on failure.
+ */
+int qcom_scm_qseecom_app_start(const void *img_data, size_t img_size,
+			       u32 *app_id)
+{
+	struct qcom_tzmem_pool_config pool_cfg = {};
+	struct qcom_scm_qseecom_resp res = {};
+	struct qcom_tzmem_pool *pool;
+	struct qcom_scm_desc desc = {};
+	void *img_buf;
+	int status;
+
+	if (!qcom_scm_is_available())
+		return -EPROBE_DEFER;
+
+	if (!img_data || !img_size || !app_id)
+		return -EINVAL;
+
+	pool_cfg.initial_size = PAGE_ALIGN(img_size);
+	pool_cfg.policy = QCOM_TZMEM_POLICY_STATIC;
+
+	pool = qcom_tzmem_pool_new(&pool_cfg);
+	if (IS_ERR(pool))
+		return PTR_ERR(pool);
+
+	img_buf = qcom_tzmem_alloc(pool, img_size, GFP_KERNEL);
+	if (!img_buf) {
+		qcom_tzmem_pool_free(pool);
+		return -ENOMEM;
+	}
+
+	memcpy(img_buf, img_data, img_size);
+
+	desc.owner = QSEECOM_TZ_OWNER_QSEE_OS;
+	desc.svc = QSEECOM_TZ_SVC_APP_MGR;
+	desc.cmd = QSEECOM_TZ_CMD_APP_START;
+	desc.arginfo = QCOM_SCM_ARGS(3, QCOM_SCM_VAL, QCOM_SCM_VAL,
+				     QCOM_SCM_VAL);
+	desc.args[0] = 0; /* unified .mbn (mdt_len == 0) */
+	desc.args[1] = img_size;
+	desc.args[2] = qcom_tzmem_to_phys(img_buf);
+
+	status = qcom_scm_qseecom_call(&desc, &res);
+
+	memzero_explicit(img_buf, img_size);
+	qcom_tzmem_free(img_buf);
+	qcom_tzmem_pool_free(pool);
+
+	if (status)
+		return status;
+
+	if (res.result != QSEECOM_RESULT_SUCCESS) {
+		dev_err(__scm->dev,
+			"qseecom: app start failed (result=0x%llx, type=0x%llx, data=0x%llx)\n",
+			res.result, res.resp_type, res.data);
+		return -EIO;
+	}
+
+	if (res.resp_type != QSEECOM_SCM_RES_APP_ID) {
+		dev_err(__scm->dev,
+			"qseecom: unexpected app start resp_type=0x%llx (data=0x%llx)\n",
+			res.resp_type, res.data);
+		return -EINVAL;
+	}
+
+	*app_id = res.data;
+	return 0;
+}
+EXPORT_SYMBOL_GPL(qcom_scm_qseecom_app_start);
+
+/**
+ * qcom_scm_qseecom_app_shutdown() - Unload a previously started QSEE TA.
+ * @app_id: The QSEE application ID returned by qcom_scm_qseecom_app_start().
+ *
+ * Return: Zero on success, negative errno on failure.
+ */
+int qcom_scm_qseecom_app_shutdown(u32 app_id)
+{
+	struct qcom_scm_qseecom_resp res = {};
+	struct qcom_scm_desc desc = {};
+	int status;
+
+	if (!qcom_scm_is_available())
+		return -ENODEV;
+
+	desc.owner = QSEECOM_TZ_OWNER_QSEE_OS;
+	desc.svc = QSEECOM_TZ_SVC_APP_MGR;
+	desc.cmd = QSEECOM_TZ_CMD_APP_SHUTDOWN;
+	desc.arginfo = QCOM_SCM_ARGS(1, QCOM_SCM_VAL);
+	desc.args[0] = app_id;
+
+	status = qcom_scm_qseecom_call(&desc, &res);
+	if (status)
+		return status;
+
+	if (res.result != QSEECOM_RESULT_SUCCESS) {
+		dev_err(__scm->dev,
+			"qseecom: app shutdown failed (app_id=%u, result=0x%llx, type=0x%llx, data=0x%llx)\n",
+			app_id, res.result, res.resp_type, res.data);
+		return -EIO;
+	}
+
+	return 0;
+}
+EXPORT_SYMBOL_GPL(qcom_scm_qseecom_app_shutdown);
+
+/**
  * qcom_scm_qseecom_app_send() - Send to and receive data from a given QSEE app.
  * @app_id:   The ID of the target app.
  * @req:      Request buffer sent to the app (must be TZ memory)
@@ -2275,8 +2394,12 @@ int qcom_scm_qseecom_app_send(u32 app_id, void *req, size_t req_size,
 	if (status)
 		return status;
 
-	if (res.result != QSEECOM_RESULT_SUCCESS)
+	if (res.result != QSEECOM_RESULT_SUCCESS) {
+		dev_err(__scm->dev,
+			"qseecom: app_send failed (app_id=%u, result=0x%llx, type=0x%llx, data=0x%llx)\n",
+			app_id, res.result, res.resp_type, res.data);
 		return -EIO;
+	}
 
 	return 0;
 }
