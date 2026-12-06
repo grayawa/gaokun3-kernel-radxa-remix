@@ -74,4 +74,15 @@ config QCOM_QSEECOM_UEFISECAPP
 	  Select Y here to provide access to EFI variables on the aforementioned
 	  platforms.
 
+config QCOM_QSEECOM_FOCALFP
+	tristate "Qualcomm QSEECOM FocalTech FTE7001 fingerprint bridge"
+	depends on QCOM_QSEECOM && QCOM_TZMEM
+	select FW_LOADER
+	help
+	  Bridge driver for FocalTech FTE7001 fingerprint sensors connected to
+	  a TrustZone-protected QUP SPI bus (e.g. Huawei MateBook E Go / gaokun3
+	  on SC8280XP). Loads the OEM fingerpr.mbn Trusted Application via
+	  QSEECOM, handles the sensor GPIO interrupt, and exposes /dev/focaltech_fp
+	  for userspace SPI and TA command transport.
+
 endmenu
